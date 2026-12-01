@@ -1,0 +1,20 @@
+name: Test default version
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+      - name: Assert pack installed at default version
+        run: |
+          command -v pack || { echo "FAIL: pack not on PATH"; exit 1; }
+          OUT="$(pack --version)"
+          echo "pack --version: $OUT"
+          if ! echo "$OUT" | grep -q '^0\.40\.11'; then
+            echo "FAIL: expected default version 0.40.11"
+            exit 1
+          fi
+          echo "PASS"

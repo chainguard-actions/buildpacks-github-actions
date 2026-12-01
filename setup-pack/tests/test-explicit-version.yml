@@ -1,0 +1,25 @@
+name: Test explicit pack-version
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+        with:
+          pack-version: '0.40.6'
+      - name: Assert pack installed at requested version
+        run: |
+          OUT="$(pack --version)"
+          echo "pack --version: $OUT"
+          if ! echo "$OUT" | grep -q '^0\.40\.6'; then
+            echo "FAIL: expected version 0.40.6"
+            exit 1
+          fi
+          if [ ! -x "$HOME/bin/pack" ]; then
+            echo "FAIL: pack not in \$HOME/bin"
+            exit 1
+          fi
+          echo "PASS"

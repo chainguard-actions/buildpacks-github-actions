@@ -1,0 +1,21 @@
+name: Test pack-version-file (.tool-versions)
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+        with:
+          pack-version-file: tests/fixtures/tool-versions/.tool-versions
+      - name: Assert pack version read from .tool-versions
+        run: |
+          OUT="$(pack --version)"
+          echo "pack --version: $OUT"
+          if ! echo "$OUT" | grep -q '^0\.40\.6'; then
+            echo "FAIL: expected version 0.40.6"
+            exit 1
+          fi
+          echo "PASS"
