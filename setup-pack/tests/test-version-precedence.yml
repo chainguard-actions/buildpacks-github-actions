@@ -1,0 +1,21 @@
+name: Test pack-version takes precedence over pack-version-file
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+        with:
+          pack-version: 0.41.0
+          pack-version-file: tests/fixtures/tool-versions/.tool-versions
+      - name: Assert explicit pack-version won
+        run: |
+          ACTUAL="$(pack --version)"
+          echo "actual: $ACTUAL"
+          case "$ACTUAL" in
+            0.41.0*) echo "PASS" ;;
+            *) echo "FAIL: expected version starting with 0.41.0 (not 0.36.0 from file)"; exit 1 ;;
+          esac

@@ -1,0 +1,5 @@
+# pack version used by CI
+
+  # another comment
+v0.36.0 # pinned
+0.41.0

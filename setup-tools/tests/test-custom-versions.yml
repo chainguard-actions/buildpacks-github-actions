@@ -1,0 +1,36 @@
+name: Test custom versions (older yj without platform suffix)
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+        with:
+          crane-version: '0.20.2'
+          yj-version: '5.0.0'
+      - name: Assert crane custom version
+        run: |
+          OUT="$(crane version 2>&1)"
+          echo "crane version: $OUT"
+          if ! echo "$OUT" | grep -q "0.20.2"; then
+            echo "FAIL: expected crane 0.20.2"
+            exit 1
+          fi
+          echo "PASS"
+      - name: Assert yj installed and works
+        run: |
+          if [ ! -x "$HOME/bin/yj" ]; then
+            echo "FAIL: yj missing"
+            exit 1
+          fi
+          OUT="$(echo '{"x":"y"}' | yj -jy)"
+          echo "yj output: $OUT"
+          NORM="$(echo "$OUT" | tr -d "[:space:]\"'")"
+          if [ "$NORM" != "x:y" ]; then
+            echo "FAIL: unexpected yj output (normalized: $NORM)"
+            exit 1
+          fi
+          echo "PASS"

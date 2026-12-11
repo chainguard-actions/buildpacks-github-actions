@@ -1,0 +1,31 @@
+name: Test default pack version
+on:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - id: action
+        uses: .
+      - name: Assert pack installed with default version
+        run: |
+          set -u
+          if ! command -v pack >/dev/null 2>&1; then
+            echo "FAIL: pack not found on PATH ($PATH)"
+            exit 1
+          fi
+          echo "pack location: $(command -v pack)"
+          ACTUAL="$(pack --version)"
+          echo "actual: $ACTUAL"
+          case "$ACTUAL" in
+            0.41.0*) echo "PASS" ;;
+            *) echo "FAIL: expected version starting with 0.41.0"; exit 1 ;;
+          esac
+      - name: Assert binary installed in HOME/bin
+        run: |
+          if [ ! -x "$HOME/bin/pack" ]; then
+            echo "FAIL: $HOME/bin/pack missing or not executable"
+            exit 1
+          fi
+          echo "PASS"
