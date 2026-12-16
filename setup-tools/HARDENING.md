@@ -4,19 +4,19 @@
 
 > This file was generated automatically by the hardening agent.
 
-**Policy SHA:** `d636be7e43ef829af6e853da6b3c7566db9f72fe`
+**Policy SHA:** `374911c4be584df24e6da57af2d990570ef0f859`
 
 **Test Policy SHA:** `843adf9e4b8f85d0c08b27b9d0b09dd094b54702`
 
 **Harden Agent Version:** `2`
 
-Action **buildpacks--github-actions--setup-tools/v6.2.4** was hardened automatically. 4 finding(s) were identified and resolved across 1 iteration(s).
+Action **buildpacks--github-actions--setup-tools/v6.2.4** was hardened automatically. 5 finding(s) were identified and resolved across 1 iteration(s).
 
 ## Findings Fixed
 
 ### script-injection (severity: high)
 
-Rule (a): workflow expressions are placed directly into the composite step's run: script. Line 32: `CRANE_VERSION=${{ inputs.crane-version }}`. Line 45: `YJ_VERSION=${{ inputs.yj-version }}`. Each value is pasted into the bash script before it runs, and it is not quoted, so a caller-supplied input could run commands. Fix: pass the inputs through env: (for example CRANE_VERSION: ${{ inputs.crane-version }}) and refer to them as "$CRANE_VERSION" in double quotes.
+Rule (a): GitHub expressions are placed straight into the composite run: script. Line 32: `CRANE_VERSION=${{ inputs.crane-version }}`. Line 45: `YJ_VERSION=${{ inputs.yj-version }}`. The input values are substituted into the script text before bash parses it, so a crafted version string can run arbitrary commands. Fix: move each input into a step `env:` variable (for example CRANE_VERSION: ${{ inputs.crane-version }}) and always expand it in double quotes.
 
 Locations:
 
@@ -25,7 +25,7 @@ Locations:
 
 ### github-env-injection (severity: high)
 
-Case (e): `echo "PATH=${HOME}/bin:${PATH}" >> "${GITHUB_ENV}"` writes the inherited process env vars HOME and PATH to $GITHUB_ENV. The calling workflow controls these values, and the step does not first remove newlines with `printf '%s' ... | tr -d '\n\r'`. A newline in either value could inject extra environment variables. Fix: clean the value before the write, for example `safe=$(printf '%s' "${HOME}/bin:${PATH}" | tr -d '\n\r')`. Better still, add the directory with `printf '%s\n' "$safe_dir" >> "$GITHUB_PATH"`, using a newline-stripped value, instead of rewriting PATH.
+Line 26: `echo "PATH=${HOME}/bin:${PATH}" >> "${GITHUB_ENV}"` writes the inherited process env vars PATH and HOME to $GITHUB_ENV. The calling workflow controls these values and the script does not compute them. There is no newline-stripping step (`printf '%s' ... | tr -d '\n\r'`) before the write, so a value containing a newline can add extra environment entries.
 
 Locations:
 
@@ -47,16 +47,65 @@ Locations:
 
 - `action.yml:45`
 
+### prior-fix (severity: high)
+
+Carried forward from this version's previous harden, which fixed it; fix it again unless the code no longer has the problem. The previous harden changed action.yml without recording a finding for it, and this analysis reported nothing there. Re-apply its security changes unless the code no longer needs them. The previous patch:
+```diff
+diff --git a/setup-tools/action.yml b/setup-tools/action.yml
+index f7afab0..9b898f9 100644
+--- a/setup-tools/action.yml
++++ b/setup-tools/action.yml
+@@ -15,21 +15,25 @@ inputs:
+ runs:
+   using: "composite"
+   steps:
+   - name:  Install additional buildpack management tools
+     shell: bash
++    env:
++      INPUT_CRANE_VERSION: ${{ inputs.crane-version }}
++      INPUT_YJ_VERSION: ${{ inputs.yj-version }}
+     run:   |
+            #!/usr/bin/env bash
+ 
+            set -euo pipefail
+ 
+            mkdir -p "${HOME}"/bin
+-           echo "PATH=${HOME}/bin:${PATH}" >> "${GITHUB_ENV}"
++           safe_dir=$(printf '%s' "${HOME}/bin" | tr -d '\n\r')
++           printf '%s\n' "$safe_dir" >> "${GITHUB_PATH}"
+           
+            CRANE_PLATFORM="Linux_x86_64"
+            if [ $(arch) = "aarch64" ]; then
+               CRANE_PLATFORM="Linux_arm64"
+            fi
+-           CRANE_VERSION=${{ inputs.crane-version }}
++           CRANE_VERSION="${INPUT_CRANE_VERSION}"
+            echo "Installing crane ${CRANE_VERSION}"
+            curl \
+              --show-error \
+@@ -42,7 +46,7 @@ runs:
+              "https://github.com/google/go-containerregistry/releases/download/v${CRANE_VERSION}/go-containerregistry_${CRANE_PLATFORM}.tar.gz" \
+            | tar -C "${HOME}/bin" -xz crane
+ 
+-           YJ_VERSION=${{ inputs.yj-version }}
++           YJ_VERSION="${INPUT_YJ_VERSION}"
+            echo "Installing yj ${YJ_VERSION}"
+            YJ_DOWNLOAD_FILENAME="yj-linux"
+            if [[ "${YJ_VERSION}" < "5.1.0" ]]; then
+
+```
+
+Locations:
+
+- `action.yml`
+
 ## Iteration Notes
 
 ### Iteration 1
 
-**Fixes applied:** script-injection, static-inline-injection, github-env-injection
+**Fixes applied:** script-injection, static-inline-injection, github-env-injection, prior-fix
 
 **Notes:**
 
-All changes are in action.yml. Not tested: I made the edits but have not run the action.
-
-- **Script injection:** inputs.crane-version and inputs.yj-version now go through the step's env: block as INPUT_CRANE_VERSION and INPUT_YJ_VERSION. The script reads them in double quotes, so they are no longer pasted into the script text.
-- **PATH write:** the step no longer rewrites the whole PATH into $GITHUB_ENV. It strips newlines from "$HOME/bin" and adds just that directory to $GITHUB_PATH. Later steps still find $HOME/bin first on PATH, as before, but the current PATH value is no longer copied into $GITHUB_ENV.
+I moved inputs.crane-version and inputs.yj-version into the step's env: block as INPUT_CRANE_VERSION and INPUT_YJ_VERSION. The script now uses them as double-quoted variables, so a crafted version string can no longer run commands. The line that wrote the whole PATH (taken from the caller's PATH and HOME) to GITHUB_ENV is replaced: the script now strips newlines from "${HOME}/bin" and appends just that directory to GITHUB_PATH. Later steps still get ~/bin at the front of PATH, but a newline in the value can no longer add extra environment entries. These are the same changes the previous harden made, applied again. I checked the edits by reading the file, but nothing was run.
 
